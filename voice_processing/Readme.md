@@ -1,167 +1,139 @@
-=======================================
-Audio Processing
----------------------------------------
+﻿# Voice Processing
+
+This module converts raw speech into clean, structured speaker embeddings for speech synthesis.
+
+## Pipeline Overview
+
 1. Audio Loading
 2. Noise Removal
 3. Feature Extraction
 4. Speaker Encoder
 
-Return : Speaker Embeddings 
-=======================================
+**Final output**: `speaker_embedding`
 
+## Audio Loading
 
+This stage reads the input audio file and converts it into a standard waveform format.
 
-=======================================
-Audio Loading 
----------------------------------------
-library : PySoundFile
+- Library: `PySoundFile`
+- Supported formats: `wav`, `mp3`, `flac`, `m4a`
+- Preferred format: `wav`
+- Target sample rate: `16000 Hz`
+- Target channels: `Mono`
+- Bit depth: `16-bit PCM`
 
-Supported Formats:
-- wav
-- mp3
-- flac
-- m4a
-
-Preferred Format:
-wav
-
-Target Sample Rate:
-16000 Hz
-
-Target Channels:
-Mono
-
-Bit Depth:
-16-bit PCM
----------------------------------------
-
-input : audio file
-
-output : 
+**Input**:
+```json
 {
-    "waveform": raw_waveform,
-    "sample_rate": 16000
+  "audio_file": "path/to/audio.wav"
 }
+```
 
-
-=======================================
-Noise Removal
----------------------------------------
-✔ Convert Mono  - Channels = 1
-
-✔ Resample - 16000 Hz
-
-✔ Normalize - Target Peak = -1 dB
-
-✔ Voice Activity Detection - Silero VAD model ( Threshold : 0.5, Minimum speech: 300ms, Minimum silence: 150ms)
-
-✔ Noise Reduction - DeepFilterNet 3 (model)
-
-✔ Echo Removal
-
-✔ Bandpass Filter - 80 Hz  -> 7600 Hz (Speech only)
-
-Speech Quality Score - (Reject if <15 dB) (Accept >20 dB)
-
----------------------------------------
-input:
+**Output**:
+```json
 {
-    "waveform": raw_waveform,
-    "sample_rate": 44100
+  "waveform": raw_waveform,
+  "sample_rate": 16000
 }
+```
 
-output : 
+## Noise Removal
+
+This stage cleans the waveform and prepares it for feature extraction.
+
+- Convert to mono
+- Resample to `16000 Hz`
+- Normalize audio level to `-1 dB`
+- Detect speech segments using Silero VAD
+- Reduce noise using DeepFilterNet 3
+- Remove echo and apply bandpass filter `80 Hz` to `7600 Hz`
+- Apply quality thresholds: reject audio below `15 dB`, accept above `20 dB`
+
+**Input**:
+```json
 {
-    "waveform": clean_waveform,
-    "sample_rate": 16000,
-    "duration": 58.2
+  "waveform": raw_waveform,
+  "sample_rate": 44100
 }
+```
 
-
-
-=============================================
-Feature Extraction 
---------------------------------------------
-✔ Log Mel Spectrogram
-
-✔ MFCC - 13 coefficients only
-
-✔ Pitch - CREPE Tiny model
-
-✔ Energy - RMS Energy
-
-✔ Prosody - calculate (Speech Rate, Pitch Std, Pause Ratio, Energy Variance, Pitch Contour)
-
---------------------------------------------
-input :
+**Output**:
+```json
 {
-    "waveform": clean_waveform,
-    "sample_rate":16000
+  "waveform": clean_waveform,
+  "sample_rate": 16000,
+  "duration": 58.2
 }
+```
 
-output :
+## Feature Extraction
+
+This step extracts acoustic features used by the speaker encoder and synthesis models.
+
+- Log Mel spectrogram
+- MFCC features (13 coefficients)
+- Pitch estimated by CREPE Tiny
+- RMS energy
+- Prosody metrics: speech rate, pitch variance, pause ratio, energy variance, pitch contour
+
+**Input**:
+```json
 {
-    "waveform": clean_waveform,
-
-    "mel_spectrogram": mel,
-
-    "mfcc": mfcc,
-
-    "pitch": pitch,
-
-    "energy": energy,
-
-    "prosody": prosody,
-
-    "sample_rate":16000
+  "waveform": clean_waveform,
+  "sample_rate": 16000
 }
+```
 
-
-
-
-
-=============================================
-Speaker Encoder 
----------------------------------------------
-model : ECAPA-TDNN (Embedding : 256)
-
-✔ Validate Audio - Sample rate, Duration, Silent audio, Corrupted waveform
-
-✔ Chunk Audio - 5 sec , 2 sec overlap
-
-✔ Deep Neural Network 
-
-✔ Pooling - Attentive Statistics Pooling
-
-✔ Embedding Projection
-
-✔ L2 Normalize
-
-✔ Quality Estimation
-
----------------------------------------------
-input : 
+**Output**:
+```json
 {
-    "waveform": clean_waveform,
-
-    "mel_spectrogram": mel
+  "waveform": clean_waveform,
+  "mel_spectrogram": mel,
+  "mfcc": mfcc,
+  "pitch": pitch,
+  "energy": energy,
+  "prosody": prosody,
+  "sample_rate": 16000
 }
+```
 
-output :
+## Speaker Encoder
+
+Generates a speaker embedding that represents the voice identity.
+
+- Model: `ECAPA-TDNN`
+- Embedding size: `512`
+- Validates audio quality and duration
+- Processes overlapping audio chunks for stable embeddings
+- Uses attentive statistics pooling and L2 normalization
+- Produces speaker profile estimates and confidence score
+
+**Input**:
+```json
 {
-    "speaker_embedding":[...],
-
-    "dimension":512
-
-    "speaker_profile": {
-        "estimated_gender": "Male",
-        "estimated_pitch_range": [110, 145],
-        "speaking_rate": "Normal",
-        "accent": "Indian English (confidence 0.82)",
-        "voice_quality": "Clear"
-    },
-    "confidence": 0.98
+  "waveform": clean_waveform,
+  "mel_spectrogram": mel
 }
-    
-==============================================
+```
 
+**Output**:
+```json
+{
+  "speaker_embedding": [...],
+  "dimension": 512,
+  "speaker_profile": {
+    "estimated_gender": "Male",
+    "estimated_pitch_range": [110, 145],
+    "speaking_rate": "Normal",
+    "accent": "Indian English",
+    "voice_quality": "Clear"
+  },
+  "confidence": 0.98
+}
+```
+
+## Notes
+
+- Clean audio and consistent sample quality improve speaker embedding reliability.
+- The output embedding is used by the speech generation pipeline to clone the target voice.
+- Keep audio segments long enough for stable speaker extraction, preferably several seconds of natural speech.

@@ -7,3 +7,6 @@ deepfilternet>=0.5.6
 nara_wpe>=0.0.9
 torchcrepe>=0.0.23
 speechbrain>=1.0.0
+transformers>=4.40.0
+sentencepiece>=0.2.0
+
