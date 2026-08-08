@@ -1,5 +1,8 @@
 import os
 from pathlib import Path
+
+import time
+from typing import Optional
 from typing import Dict, Union
 
 import numpy as np
@@ -14,7 +17,7 @@ class AudioLoaderConfig:
     TARGET_SAMPLE_RATE = 16000
     TARGET_CHANNELS = 1  # mono
     TARGET_DTYPE = torch.float32  # normalized float equivalent of 16-bit PCM
-    SUPPORTED_FORMATS = {".wav", ".mp3", ".flac", ".m4a"}
+    SUPPORTED_FORMATS = {".wav", ".mp3", ".flac", ".m4a", ".mp4"}
 
     # libsndfile (soundfile's backend) cannot decode m4a/aac containers, and
     # some older libsndfile builds don't have mp3 support either. These go
