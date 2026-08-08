@@ -1,7 +1,7 @@
 import os
-from pathlib import Path
-
+import json
 import time
+from pathlib import Path
 from typing import Dict, Union, Optional
 
 import numpy as np
@@ -16,14 +16,14 @@ class AudioLoaderConfig:
     TARGET_SAMPLE_RATE = 16000
     TARGET_CHANNELS = 1  # mono
     TARGET_DTYPE = torch.float32  # normalized float equivalent of 16-bit PCM
-    SUPPORTED_FORMATS = {".wav", ".mp3", ".flac", ".m4a", ".mp4"}
+    SUPPORTED_FORMATS = {".wav", ".mp3", ".flac", ".m4a"}
 
     # libsndfile (soundfile's backend) cannot decode m4a/aac containers, and
     # some older libsndfile builds don't have mp3 support either. These go
     # through the torchaudio fallback reader instead.
     FORMATS_REQUIRING_FALLBACK = {".m4a"}
 
-    OUTPUT_DIR = Path("./loaded_audio")
+    OUTPUT_DIR = Path("./loaded_audio")  # where load(save=True) writes output
 
     @staticmethod
     def get_device() -> torch.device:
@@ -45,6 +45,13 @@ class AudioLoadError(RuntimeError):
 
 
 class AudioLoader:
+    """
+    Loads an audio file and returns:
+        {
+            "waveform": torch.FloatTensor [num_samples]  (on target device),
+            "sample_rate": 16000
+        }
+    """
 
     def __init__(self, config: AudioLoaderConfig = None):
         self.config = config or AudioLoaderConfig()
@@ -53,7 +60,13 @@ class AudioLoader:
         # overhead (FIR filter design) and files commonly repeat source SRs.
         self._resampler_cache: Dict[int, torchaudio.transforms.Resample] = {}
 
-    def load(self, file_path: Union[str, Path]) -> Dict[str, Union[torch.Tensor, int]]:
+    def load(
+        self,
+        file_path: Union[str, Path],
+        save: bool = False,
+        output_dir: Optional[Union[str, Path]] = None,
+        filename: Optional[str] = None,
+    ) -> Dict[str, Union[torch.Tensor, int, str]]:
         file_path = Path(file_path)
         if not file_path.exists():
             raise AudioLoadError(f"Audio file not found: {file_path}")
@@ -77,10 +90,15 @@ class AudioLoader:
         # between a CPU-only box and a GPU box, and it's driven by env var.
         waveform = waveform.to(self.device)
 
-        return {
+        result = {
             "waveform": waveform.squeeze(0).contiguous(),  # [num_samples]
             "sample_rate": self.config.TARGET_SAMPLE_RATE,
         }
+
+        if save:
+            result["saved_path"] = self._save(result, file_path, output_dir, filename)
+
+        return result
 
     def _save(
         self,
@@ -91,15 +109,15 @@ class AudioLoader:
     ) -> str:
         out_dir = Path(output_dir) if output_dir else self.config.OUTPUT_DIR
         out_dir.mkdir(parents=True, exist_ok=True)
- 
+
         stem = filename or f"{source_path.stem}_16k_mono_{int(time.time())}"
         wav_path = out_dir / f"{stem}.wav"
         meta_path = out_dir / f"{stem}.json"
- 
+
         # move to CPU before writing — sf.write needs a numpy array
         waveform_cpu = result["waveform"].detach().to("cpu").numpy()
         sf.write(str(wav_path), waveform_cpu, result["sample_rate"], subtype="PCM_16")
- 
+
         meta = {
             "source_file": str(source_path),
             "sample_rate": result["sample_rate"],
@@ -108,9 +126,9 @@ class AudioLoader:
             "audio_file": wav_path.name,
         }
         meta_path.write_text(json.dumps(meta, indent=2))
- 
+
         print(f"[audio_loader] saved: {wav_path}")
-        return str(wav_path)    
+        return str(wav_path)
 
     def _read_samples(self, file_path: Path, ext: str):
         """Returns (numpy waveform, source_sample_rate)."""
@@ -172,18 +190,17 @@ _default_loader = AudioLoader()
 def load_audio(file_path: Union[str, Path], **kwargs) -> Dict[str, Union[torch.Tensor, int, str]]:
     """Shared-instance convenience wrapper: load_audio("clip.wav", save=True)."""
     return _default_loader.load(file_path, **kwargs)
- 
- 
+
+
 if __name__ == "__main__":
     import sys
- 
+
     if len(sys.argv) < 2:
         print("Usage: python audio_loader.py <path_to_audio_file>")
         sys.exit(1)
- 
+
     result = load_audio(sys.argv[1], save=True)
     print(f"Device      : {_default_loader.device}")
     print(f"Sample rate : {result['sample_rate']}")
     print(f"Waveform    : shape={tuple(result['waveform'].shape)}, dtype={result['waveform'].dtype}")
     print(f"Saved to    : {result['saved_path']}")
- 
