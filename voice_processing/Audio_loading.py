@@ -2,8 +2,7 @@ import os
 from pathlib import Path
 
 import time
-from typing import Optional
-from typing import Dict, Union
+from typing import Dict, Union, Optional
 
 import numpy as np
 import torch
