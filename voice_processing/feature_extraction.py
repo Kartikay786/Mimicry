@@ -92,11 +92,59 @@ class FeatureExtractor:
         return pitch.squeeze(0), periodicity.squeeze(0)
 
     def _rms_energy(self, waveform: torch.Tensor) -> torch.Tensor:
+        """
+        Compute frame-wise RMS energy.
+
+        Input:
+            waveform: [T] or [1, T]
+
+        Output:
+            RMS energy: [num_frames]
+        """
         signal = waveform.squeeze(0) if waveform.dim() > 1 else waveform
-        pad = self.config.WIN_LENGTH // 2
-        padded = torch.nn.functional.pad(signal, (pad, pad), mode="reflect")
-        frames = padded.unfold(0, self.config.WIN_LENGTH, self.config.HOP_LENGTH)  # [T, win]
-        return torch.sqrt(torch.mean(frames ** 2, dim=-1) + 1e-12)
+        signal = signal.contiguous()
+
+        win_length = self.config.WIN_LENGTH
+        hop_length = self.config.HOP_LENGTH
+        pad = win_length // 2
+
+        # Reflect padding requires at least a 2-D tensor.
+        # Shape: [1, T]
+        signal_2d = signal.unsqueeze(0)
+
+        # Handle extremely short audio safely.
+        if signal.numel() <= pad:
+            # Reflect padding cannot be larger than the input dimension.
+            # Fall back to constant padding for very short signals.
+            padded = torch.nn.functional.pad(
+                signal_2d,
+                (pad, pad),
+                mode="constant",
+                value=0.0,
+            )
+        else:
+            padded = torch.nn.functional.pad(
+                signal_2d,
+                (pad, pad),
+                mode="reflect",
+            )
+
+        # [1, padded_T] -> [1, num_frames, win_length]
+        frames = padded.unfold(
+            dimension=-1,
+            size=win_length,
+            step=hop_length,
+        )
+
+        # Remove channel dimension.
+        # [1, num_frames, win_length] -> [num_frames, win_length]
+        frames = frames.squeeze(0)
+
+        rms = torch.sqrt(
+            torch.mean(frames ** 2, dim=-1) + 1e-12
+        )
+
+        return rms
 
     # ------------------------------------------------------------ prosody
 
