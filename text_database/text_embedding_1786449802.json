@@ -1,0 +1,9 @@
+{
+  "texts": [
+    "bhai log, maine banaya hai ek solid project. jldi hi ap sbse ise milaunga"
+  ],
+  "model": "google/mt5-small",
+  "hidden_dim": 512,
+  "sequence_length": 27,
+  "arrays_file": "text_embedding_1786449802.npz"
+}

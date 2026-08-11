@@ -1,0 +1,10 @@
+{
+  "sample_rate": 16000,
+  "prosody": {
+    "speech_rate": 3.365,
+    "pitch_std": 12.352,
+    "pause_ratio": 0.157,
+    "energy_variance": 0.006551
+  },
+  "arrays_file": "features_1786254527.npz"
+}
